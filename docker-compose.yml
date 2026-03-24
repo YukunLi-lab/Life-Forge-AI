@@ -1,0 +1,104 @@
+version: '3.9'
+
+services:
+  # Frontend - Next.js 15 Application
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: life-forge-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_APP_URL=http://localhost:3000
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - DATABASE_URL=sqlite:///./life_forge.db
+      - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID}
+      - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET}
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+      - NEXTAUTH_URL=http://localhost:3000
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - USE_OLLAMA=true
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - backend
+      - ollama
+    networks:
+      - life-forge-network
+    restart: unless-stopped
+
+  # Backend - FastAPI Application
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: life-forge-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:///./life_forge.db
+      - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID}
+      - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET}
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - USE_OLLAMA=true
+      - LOG_LEVEL=INFO
+      - CORS_ORIGINS=http://localhost:3000
+    volumes:
+      - ./backend:/app
+      - ./data:/app/data
+      - ./uploads:/app/uploads
+    depends_on:
+      - ollama
+    networks:
+      - life-forge-network
+    restart: unless-stopped
+
+  # Ollama - Local LLM Inference
+  ollama:
+    image: ollama/ollama:latest
+    container_name: life-forge-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    networks:
+      - life-forge-network
+    restart: unless-stopped
+    # Uncomment and configure GPU support:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # Optional: Nginx Reverse Proxy (production)
+  # nginx:
+  #   image: nginx:alpine
+  #   container_name: life-forge-nginx
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+  #     - ./nginx/ssl:/etc/nginx/ssl:ro
+  #   depends_on:
+  #     - frontend
+  #     - backend
+  #   networks:
+  #     - life-forge-network
+  #   restart: unless-stopped
+
+networks:
+  life-forge-network:
+    driver: bridge
+
+volumes:
+  ollama-data:
+    driver: local
+  uploads:
+    driver: local
